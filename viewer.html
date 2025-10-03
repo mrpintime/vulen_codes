@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NVD CVE Results Viewer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #0b1220;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #60a5fa;
+      --ok: #34d399;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #1f2937;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: var(--bg); color: var(--text);
+    }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;
+      background: var(--panel); padding: 12px; border: 1px solid var(--border); border-radius: 8px;
+    }
+    .toolbar input[type="file"] { color: var(--text); }
+    .toolbar input[type="text"], .toolbar input[type="url"] {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; min-width: 260px;
+    }
+    .toolbar button {
+      background: var(--accent); color: #001028; border: none; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-weight: 600;
+    }
+    .toolbar button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-height: 52px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .metric { font-size: 18px; font-weight: 700; }
+    .muted { color: var(--muted); }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .table-wrap { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { background: #0b1220; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; user-select: none; }
+    th:hover { color: var(--accent); }
+    th.sorted { color: var(--accent); }
+    th .sort-indicator { display: inline-block; margin-left: 4px; font-size: 10px; opacity: 0.5; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .sev-CRITICAL { background: rgba(239,68,68,.15); color: #fecaca; border: 1px solid rgba(239,68,68,.35); }
+    .sev-HIGH { background: rgba(245,158,11,.15); color: #fde68a; border: 1px solid rgba(245,158,11,.35); }
+    .sev-MEDIUM { background: rgba(96,165,250,.15); color: #bfdbfe; border: 1px solid rgba(96,165,250,.35); }
+    .sev-LOW { background: rgba(52,211,153,.15); color: #bbf7d0; border: 1px solid rgba(52,211,153,.35); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .controls input {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; min-width: 260px;
+    }
+    .link-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .link-list a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed rgba(96,165,250,.35); }
+    .desc { color: var(--muted); max-width: 900px; }
+    .nowrap { white-space: nowrap; }
+    .right { text-align: right; }
+    .foot { margin-top: 18px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>NVD CVE Results Viewer</h1>
+  <div class="toolbar">
+    <input id="fileInput" type="file" accept="application/json" />
+    <input id="urlInput" type="url" placeholder="Or enter JSON URL (must be accessible via browser)" />
+    <button id="loadUrlBtn">Load URL</button>
+    <span class="muted">or paste JSON:</span>
+    <button id="pasteBtn" class="secondary">Paste JSON</button>
+    <button id="demoBtn" class="secondary">Load Demo</button>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card"><h3>Total CVEs</h3><div class="metric" id="m-total">0</div></div>
+    <div class="card"><h3>GitHub Links</h3><div class="metric" id="m-gh">0</div></div>
+    <div class="card"><h3>Unique Repos</h3><div class="metric" id="m-repos">0</div></div>
+    <div class="card"><h3>Severity</h3><div class="metric" id="m-sev">0/0/0/0</div><div class="muted">CRITICAL/HIGH/MEDIUM/LOW</div></div>
+    <div class="card"><h3>Avg Score</h3><div class="metric" id="m-avg">-</div></div>
+    <div class="card"><h3>Date Range</h3><div class="metric" id="m-range">-</div></div>
+  </div>
+
+  <div class="controls">
+    <input id="filterText" type="text" placeholder="Filter by CVE ID, description, repo..." />
+    <button id="clearFilterBtn" class="secondary">Clear</button>
+  </div>
+
+  <div class="table-wrap">
+    <table id="resultsTable">
+      <thead>
+        <tr>
+          <th class="nowrap" data-sort="cve">CVE <span class="sort-indicator"></span></th>
+          <th data-sort="score">Score <span class="sort-indicator"></span></th>
+          <th data-sort="severity">Severity <span class="sort-indicator"></span></th>
+          <th data-sort="published">Published <span class="sort-indicator">▼</span></th>
+          <th data-sort="ghlinks">GH Links <span class="sort-indicator"></span></th>
+          <th>URL</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+        <tr><td colspan="6" class="muted">Load a JSON file to view results.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="foot">Tip: Use the CLI to generate JSON, then open it here. Example: <code>python main.py --keyword \"github\" --parallel --output results.json</code></div>
+
+  <script>
+    let allData = [];
+    let currentSort = { column: 'published', direction: 'desc' };
+
+    function byPath(obj, path, dflt) {
+      try {
+        return path.split('.').reduce((o, k) => (o && o[k] !== undefined ? o[k] : undefined), obj) ?? dflt;
+      } catch(e) { return dflt; }
+    }
+
+    function normalizeInput(json) {
+      // Accept array of records or { results: [...] }
+      if (Array.isArray(json)) return json;
+      if (json && Array.isArray(json.results)) return json.results;
+      return [];
+    }
+
+    function summarize(data) {
+      const total = data.length;
+      let ghLinks = 0;
+      let sevCounts = { CRITICAL:0, HIGH:0, MEDIUM:0, LOW:0 };
+      let scores = [];
+      let minDate = null, maxDate = null;
+      const repoSet = new Set();
+
+      const toRepo = (url) => {
+        try {
+          const p = new URL(url);
+          const parts = p.pathname.split('/').filter(Boolean);
+          if (parts.length >= 2) return parts[0] + '/' + parts[1];
+        } catch(e) {}
+        return null;
+      };
+
+      for (const r of data) {
+        const links = byPath(r, 'github_links', []) || [];
+        ghLinks += links.length;
+        for (const l of links) {
+          const repo = toRepo(l.url);
+          if (repo) repoSet.add(repo);
+        }
+        const sev = byPath(r, 'cvss.severity', '') || '';
+        if (sevCounts[sev] !== undefined) sevCounts[sev]++;
+        const score = byPath(r, 'cvss.base_score', null);
+        if (typeof score === 'number') scores.push(score);
+        const pub = (r.published || '').slice(0,10);
+        if (pub) {
+          if (!minDate || pub < minDate) minDate = pub;
+          if (!maxDate || pub > maxDate) maxDate = pub;
+        }
+      }
+      const avg = scores.length ? (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(2) : '-';
+      return {
+        total,
+        ghLinks,
+        uniqueRepos: repoSet.size,
+        sevCounts,
+        avg,
+        range: minDate && maxDate ? (minDate + ' → ' + maxDate) : '-'
+      };
+    }
+
+    function renderSummary(s) {
+      document.getElementById('m-total').textContent = s.total;
+      document.getElementById('m-gh').textContent = s.ghLinks;
+      document.getElementById('m-repos').textContent = s.uniqueRepos;
+      document.getElementById('m-sev').textContent = `${s.sevCounts.CRITICAL}/${s.sevCounts.HIGH}/${s.sevCounts.MEDIUM}/${s.sevCounts.LOW}`;
+      document.getElementById('m-avg').textContent = s.avg;
+      document.getElementById('m-range').textContent = s.range;
+    }
+
+    function escapeHtml(s) {
+      return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    }
+
+    function sortData(data, column, direction) {
+      const severityOrder = { 'CRITICAL': 4, 'HIGH': 3, 'MEDIUM': 2, 'LOW': 1, '': 0 };
+      const mult = direction === 'asc' ? 1 : -1;
+      
+      return [...data].sort((a, b) => {
+        let valA, valB;
+        
+        switch(column) {
+          case 'cve':
+            valA = a.cve_id || '';
+            valB = b.cve_id || '';
+            return mult * valA.localeCompare(valB);
+          
+          case 'score':
+            valA = byPath(a, 'cvss.base_score', 0) || 0;
+            valB = byPath(b, 'cvss.base_score', 0) || 0;
+            return mult * (valA - valB);
+          
+          case 'severity':
+            valA = severityOrder[byPath(a, 'cvss.severity', '') || ''] || 0;
+            valB = severityOrder[byPath(b, 'cvss.severity', '') || ''] || 0;
+            return mult * (valA - valB);
+          
+          case 'published':
+            valA = a.published || '';
+            valB = b.published || '';
+            return mult * valA.localeCompare(valB);
+          
+          case 'ghlinks':
+            valA = (a.github_links || []).length;
+            valB = (b.github_links || []).length;
+            return mult * (valA - valB);
+          
+          default:
+            return 0;
+        }
+      });
+    }
+
+    function updateSortIndicators() {
+      document.querySelectorAll('th[data-sort]').forEach(th => {
+        const indicator = th.querySelector('.sort-indicator');
+        th.classList.remove('sorted');
+        if (indicator) indicator.textContent = '';
+        
+        if (th.dataset.sort === currentSort.column) {
+          th.classList.add('sorted');
+          if (indicator) indicator.textContent = currentSort.direction === 'asc' ? '▲' : '▼';
+        }
+      });
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('resultsBody');
+      tbody.innerHTML = '';
+      if (!data.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan = 6; td.className = 'muted'; td.textContent = 'No records';
+        tr.appendChild(td); tbody.appendChild(tr); return;
+      }
+      
+      const sorted = sortData(data, currentSort.column, currentSort.direction);
+      updateSortIndicators();
+      for (const r of sorted) {
+        const tr = document.createElement('tr');
+        const cve = r.cve_id || '';
+        const url = r.url || '';
+        const score = byPath(r, 'cvss.base_score', '-');
+        const sev = byPath(r, 'cvss.severity', '');
+        const pub = (r.published || '').slice(0,10);
+        const links = byPath(r, 'github_links', []) || [];
+        const desc = (r.description || '').slice(0, 220);
+
+        const tdCve = document.createElement('td');
+        tdCve.innerHTML = `<div class="row"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(cve)}</a></div>` + (desc ? `<div class="desc">${escapeHtml(desc)}${r.description && r.description.length>220?'…':''}</div>`:'');
+        const tdScore = document.createElement('td'); tdScore.textContent = score;
+        const tdSev = document.createElement('td'); tdSev.innerHTML = sev ? `<span class="pill sev-${escapeHtml(sev)}">${escapeHtml(sev)}</span>` : '';
+        const tdPub = document.createElement('td'); tdPub.textContent = pub || '-';
+        const tdGh = document.createElement('td');
+        if (links.length) {
+          const container = document.createElement('div'); container.className = 'link-list';
+          for (const l of links.slice(0,3)) {
+            const a = document.createElement('a'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = (l.type || 'link');
+            container.appendChild(a);
+          }
+          if (links.length > 3) {
+            const more = document.createElement('span'); more.className = 'muted'; more.textContent = ` +${links.length-3} more`;
+            container.appendChild(more);
+          }
+          tdGh.appendChild(container);
+        } else tdGh.textContent = '0';
+        const tdUrl = document.createElement('td'); tdUrl.innerHTML = url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">open</a>` : '';
+
+        tr.appendChild(tdCve);
+        tr.appendChild(tdScore);
+        tr.appendChild(tdSev);
+        tr.appendChild(tdPub);
+        tr.appendChild(tdGh);
+        tr.appendChild(tdUrl);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function applyFilter() {
+      const q = (document.getElementById('filterText').value || '').toLowerCase().trim();
+      if (!q) { renderTable(allData); renderSummary(summarize(allData)); return; }
+      const filtered = allData.filter(r => {
+        const cve = (r.cve_id || '').toLowerCase();
+        const desc = (r.description || '').toLowerCase();
+        const links = (r.github_links || []).map(l => (l.url||'').toLowerCase()).join(' ');
+        return cve.includes(q) || desc.includes(q) || links.includes(q);
+      });
+      renderTable(filtered);
+      renderSummary(summarize(filtered));
+    }
+
+    async function loadFromFile(file) {
+      const text = await file.text();
+      const json = JSON.parse(text);
+      const data = normalizeInput(json);
+      allData = data;
+      renderTable(allData);
+      renderSummary(summarize(allData));
+    }
+
+    async function loadFromUrl(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Failed to fetch JSON');
+      const json = await res.json();
+      const data = normalizeInput(json);
+      allData = data;
+      renderTable(allData);
+      renderSummary(summarize(allData));
+    }
+
+    function loadDemo() {
+      const demo = {
+        results: [
+          { cve_id: 'CVE-2022-31570', url: 'https://nvd.nist.gov/vuln/detail/CVE-2022-31570', description: 'Demo CVE for viewer.', published: '2022-06-15T00:00:00.000', cvss: { base_score: 7.5, severity: 'HIGH' }, github_links: [ { url: 'https://github.com/github/securitylab/issues/669', type: 'issue' }, { url: 'https://github.com/adriankoczuruek/ceneo-web-scrapper', type: 'repository' } ] },
+          { cve_id: 'CVE-2024-12345', url: 'https://nvd.nist.gov/vuln/detail/CVE-2024-12345', description: 'Another example item with CRITICAL severity.', published: '2024-05-10T00:00:00.000', cvss: { base_score: 9.8, severity: 'CRITICAL' }, github_links: [ { url: 'https://github.com/example/repo/issues/1', type: 'issue' } ] }
+        ]
+      };
+      const data = normalizeInput(demo);
+      allData = data;
+      renderTable(allData);
+      renderSummary(summarize(allData));
+    }
+
+    // Event wiring
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) loadFromFile(f).catch(err => alert(err.message));
+    });
+
+    document.getElementById('loadUrlBtn').addEventListener('click', () => {
+      const url = document.getElementById('urlInput').value.trim();
+      if (url) loadFromUrl(url).catch(err => alert(err.message));
+    });
+
+    document.getElementById('pasteBtn').addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        const json = JSON.parse(text);
+        const data = normalizeInput(json);
+        allData = data;
+        renderTable(allData);
+        renderSummary(summarize(allData));
+      } catch (e) {
+        alert('Failed to read/parse JSON from clipboard');
+      }
+    });
+
+    document.getElementById('demoBtn').addEventListener('click', loadDemo);
+    document.getElementById('filterText').addEventListener('input', applyFilter);
+    document.getElementById('clearFilterBtn').addEventListener('click', () => { document.getElementById('filterText').value=''; applyFilter(); });
+    
+    // Table header sorting
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const column = th.dataset.sort;
+        if (currentSort.column === column) {
+          currentSort.direction = currentSort.direction === 'asc' ? 'desc' : 'asc';
+        } else {
+          currentSort.column = column;
+          currentSort.direction = column === 'severity' || column === 'score' || column === 'ghlinks' ? 'desc' : 'asc';
+        }
+        applyFilter();
+      });
+    });
+  </script>
+</body>
+</html> 
